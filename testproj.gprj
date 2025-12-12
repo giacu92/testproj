@@ -1,0 +1,17 @@
+<?xml version="1" encoding="UTF-8"?>
+<!DOCTYPE gowin-fpga-project>
+<Project>
+    <Template>FPGA</Template>
+    <Version>5</Version>
+    <Device name="GW2AR-18C" pn="GW2AR-LV18QN88C8/I7">gw2ar18c-000</Device>
+    <FileList>
+        <File path="src/i2c_rw_16bit_fsm.sv" type="file.verilog" enable="1"/>
+        <File path="src/ina226_cntrl.sv" type="file.verilog" enable="1"/>
+        <File path="src/pkg/bus_pkg.sv" type="file.verilog" enable="1"/>
+        <File path="src/sub/taxi/src/axis/rtl/taxi_axis_if.sv" type="file.verilog" enable="1"/>
+        <File path="src/sub/taxi/src/lss/rtl/taxi_i2c_master.sv" type="file.verilog" enable="1"/>
+        <File path="src/top.sv" type="file.verilog" enable="1"/>
+        <File path="board.cst" type="file.cst" enable="1"/>
+        <File path="src/testproj.sdc" type="file.sdc" enable="1"/>
+    </FileList>
+</Project>
