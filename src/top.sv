@@ -18,6 +18,7 @@ module top #
     output	logic scl_out,
     input	logic sda_in,
     output	logic sda_out,
+	input	logic run_i,
 `else
 	inout	wire logic scl_pin,
 	inout	wire logic sda_pin,
@@ -68,7 +69,11 @@ module top #
 		.clk_i				(sys_clk_i),
 		.rstn_i				(sys_rstn_i),
 
+`ifdef VERILATOR
+		.run_i				(run_i),				// 0: idle, 1: run loop
+`else		
 		.run_i				(1'b1),					// 0: idle, 1: run loop
+`endif
 		.curr_data_o		(),						// Current data output
 		.volt_data_o		(),						// Voltage data output
 

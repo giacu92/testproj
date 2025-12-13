@@ -14,20 +14,20 @@ module ina226_cntrl #
 	output logic [15:0]	volt_data_o,	// Voltage data output
 
 	// I2C FSM control inputs
-	output logic		start_fsm_o,
+	output logic		start_fsm_o,	// Start signal to I2C FSM
 	output logic		rw_fsm_o,		// 0: write, 1: read
-	output logic [7:0]	reg_addr_o,
+	output logic [7:0]	reg_addr_o,		// Register address to read/write
 	
-	input  logic [15:0]	reg_rd_data_i,
-	output logic [15:0]	reg_wr_data_o,
-	input  logic		fsm_busy_i
+	input  logic [15:0]	reg_rd_data_i,	// Data read from register
+	output logic [15:0]	reg_wr_data_o,	// Data to write to register
+	input  logic		fsm_busy_i		// Busy signal from I2C FSM
 );
 
 // Internal signal
-
 logic i_sample_curr;
 logic i_sample_volt;
 
+// State machine type and signals
 typedef enum logic [2:0] {
 	S_IDLE,
 	S_SEND_CONFIG,
@@ -80,12 +80,12 @@ always_comb begin
 		end
 
 		S_WAIT_CONFIG: begin
-			start_fsm_o		= 1'b1;
 			rw_fsm_o		= 1'b0;			// 0: write, 1: read
 			reg_addr_o		= INA226_REG_CALIB;
 			reg_wr_data_o	= CAL_REG;
 			if (!fsm_busy_i) begin
 				//state_d = S_SET_HS_MODE;	//Currently non implemented
+				rw_fsm_o		= 1'b1;			// 0: write, 1: read
 				state_d = S_READ_CURR;
 			end 
 		end
@@ -112,11 +112,10 @@ always_comb begin
 		end
 
 		S_WAIT_CURR: begin
-			i_sample_curr	= 1'b1;
-			start_fsm_o		= 1'b0;
 			rw_fsm_o		= 1'b1;			// 0: write, 1: read
 
 			if (!fsm_busy_i) begin
+				i_sample_curr	= 1'b1;
 				if (run_i) begin
 					state_d = S_READ_VOLT;
 				end else begin
@@ -140,13 +139,13 @@ always_comb begin
 		end
 
 		S_WAIT_VOL: begin
-			i_sample_volt	= 1'b1;
-			start_fsm_o		= 1'b0;
 			rw_fsm_o		= 1'b1;			// 0: write, 1: read
 
 			if (!fsm_busy_i) begin
+				i_sample_volt	= 1'b1;
 				if (run_i) begin
-					state_d = S_READ_CURR;
+					//state_d = S_READ_CURR;
+					state_d = S_IDLE;
 				end else begin
 					state_d = S_IDLE;
 				end

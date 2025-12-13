@@ -50,8 +50,8 @@ typedef enum logic [3:0] {
 	STATE_SEND_DATA_LSB 	= 4'h4, // Send LSB of data for write
 	STATE_WAIT_DONE     	= 4'h5, // Wait for I2C transaction to complete
 	STATE_WRITE_CMD			= 4'h6, // Send write command for read operation (set register address)
-	STATE_WRITE_REG			= 4'h7, // Send register address for read operation
-	STATE_WAIT_WRITE_DONE	= 4'h8, // Wait for register address write to complete
+	STATE_WRITE_CMD_WAIT	= 4'h7, // Wait for write command to be accepted
+	STATE_WR_POINTER		= 4'h8, // Send register address for read operation
 	STATE_READ_CMD1			= 4'h9, // Send read command to I2C master (first byte)
 	STATE_READ_BYTE1		= 4'hA, // Receive first byte from I2C master
 	STATE_READ_CMD2			= 4'hB, // Send read command to I2C master (second byte)
@@ -61,6 +61,7 @@ typedef enum logic [3:0] {
 state_t state_q, state_d;
 logic [7:0] i_rx_byte1_q, i_rx_byte1_d;  
 logic [7:0] i_rx_byte2_q, i_rx_byte2_d;  
+logic [7:0] i_reg_addr;
 
 // State register
 always_ff @(posedge clk_i) begin
@@ -96,12 +97,14 @@ always_comb begin
 	case (state_q)
 		STATE_IDLE: begin
 			if (start_i) begin
-				if (rw_i == 1'b0) begin
-					// Write operation
-					state_d = STATE_SEND_CMD;
-				end else begin
-					// Read operation
-					state_d = STATE_WRITE_CMD;
+				if (s_axis_cmd.tready) begin
+					if (rw_i == 1'b0) begin
+						// Write operation
+						state_d = STATE_SEND_CMD;
+					end else begin
+						// Read operation
+						state_d = STATE_WRITE_CMD;
+					end
 				end
 			end
 		end
@@ -150,23 +153,20 @@ always_comb begin
 		STATE_WRITE_CMD: begin
 			s_axis_cmd.tvalid = 1'b1;
 			s_axis_cmd.tdata = CMD_WRITE | {5'b0, slave_addr_i} | CMD_START;
-			  
-			if (s_axis_cmd.tready) begin
-				state_d = STATE_WRITE_REG;
+			state_d = STATE_WRITE_CMD_WAIT;
+		end
+
+		STATE_WRITE_CMD_WAIT: begin
+			if (s_axis_data.tready) begin
+				state_d = STATE_WR_POINTER;
 			end
 		end
 
-		STATE_WRITE_REG: begin
+		STATE_WR_POINTER: begin
 			s_axis_data.tvalid = 1'b1;
-			s_axis_data.tdata = reg_addr_i;
+			s_axis_data.tdata = i_reg_addr;
 			s_axis_data.tlast = 1'b1;
 			  
-			if (s_axis_data.tready) begin
-				state_d = STATE_WAIT_WRITE_DONE;
-			end
-		end
-
-		STATE_WAIT_WRITE_DONE: begin
 			if (!i2c_busy_i) begin
 				state_d = STATE_READ_CMD1;
 			end
@@ -219,6 +219,16 @@ always_comb begin
 			state_d = STATE_IDLE;
 		end
 	endcase
+end
+
+always_ff @(posedge clk_i) begin
+	if (!rstn_i) begin
+		i_reg_addr <= 8'h0;
+	end else begin
+		if (state_q == STATE_IDLE && start_i && rw_i) begin
+			i_reg_addr <= reg_addr_i;
+		end
+	end
 end
 
 // Assign output data
