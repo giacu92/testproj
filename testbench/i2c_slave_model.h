@@ -1,280 +1,537 @@
-#ifndef I2C_SLAVE_MODEL_H
-#define I2C_SLAVE_MODEL_H
+#ifndef I2C_SLAVE_MODEL_V2_H
+#define I2C_SLAVE_MODEL_V2_H
 
 #include <stdint.h>
 #include <map>
 #include <stdio.h>
+#include <fstream>
 
 class I2C_Slave {
 private:
-    // State machine states
-    enum State {
-        IDLE,
-        ADDRESS,
-        ACK_ADDRESS,
-        REG_ADDR_HIGH,
-        ACK_REG_HIGH,
-        REG_ADDR_LOW,
-        ACK_REG_LOW,
-        WRITE_DATA_HIGH,
-        ACK_DATA_HIGH,
-        WRITE_DATA_LOW,
-        ACK_DATA_LOW,
-        READ_DATA_HIGH,
-        READ_ACK_HIGH,
-        READ_DATA_LOW,
-        READ_ACK_LOW
-    };
-    
-    State state;
-    uint8_t slave_addr;
-    uint8_t current_addr;
-    uint8_t bit_count;
-    uint8_t rx_byte;
-    uint8_t tx_byte;
-    bool read_mode;
-    uint8_t reg_addr_high;
-    uint8_t reg_addr_low;
-    uint16_t current_reg;
-    
-    // Memory - simula registri del dispositivo
-    std::map<uint16_t, uint16_t> registers;
-    
-    // Previous SCL/SDA for edge detection
-    uint8_t prev_scl;
-    uint8_t prev_sda;
-    
-    // SDA output control
-    bool sda_output_enable;
-    uint8_t sda_output_value;
-    
+	// State machine states
+	enum State {
+		IDLE = 0,
+		ADDRESS = 1,
+		ACK_ADDRESS = 2,
+		REG_ADDR_HIGH = 3,
+		ACK_REG_HIGH = 4,
+		REG_ADDR_LOW = 5,
+		ACK_REG_LOW = 6,
+		WRITE_DATA_HIGH = 7,
+		ACK_DATA_HIGH = 8,
+		WRITE_DATA_LOW = 9,
+		ACK_DATA_LOW = 10,
+		READ_DATA_HIGH = 11,
+		READ_ACK_HIGH = 12,
+		READ_DATA_LOW = 13,
+		READ_ACK_LOW = 14,
+		RECEIVE_READ_MODE = 15
+	};
+	
+	State state;
+	uint8_t slave_addr;
+	uint8_t current_addr;
+	uint8_t bit_count;
+	uint8_t rx_byte;
+	uint8_t tx_byte;
+	bool read_mode;
+	uint8_t reg_addr_high;
+	uint8_t reg_addr_low;
+	uint16_t current_reg;
+	
+	// Memory - simula registri del dispositivo
+	std::map<uint16_t, uint16_t> registers;
+	
+	// Previous SCL/SDA for edge detection
+	uint8_t prev_scl;
+	uint8_t prev_sda;
+	
+	// SDA output control
+	bool sda_output_enable;
+	uint8_t sda_output_value;
+	uint8_t sda_out_actual;  // Actual value on SDA bus after wired-AND
+
+	// VCD trace file
+	std::ofstream vcd_file;
+	bool trace_enabled;
+	uint64_t trace_time;
+	
 public:
-    I2C_Slave(uint8_t addr) : 
-        slave_addr(addr),
-        state(IDLE),
-        bit_count(0),
-        rx_byte(0),
-        tx_byte(0),
-        read_mode(false),
-        reg_addr_high(0),
-        reg_addr_low(0),
-        current_reg(0),
-        prev_scl(1),
-        prev_sda(1),
-        sda_output_enable(false),
-        sda_output_value(1)
-    {
-        // Initialize INA226 default registers
-        registers[0x00] = 0x4127;  // Configuration
-        registers[0x01] = 0x0000;  // Shunt Voltage
-        registers[0x02] = 0x0000;  // Bus Voltage
-        registers[0x03] = 0x0000;  // Power
-        registers[0x04] = 0x0000;  // Current
-        registers[0x05] = 0x0800;  // Calibration
-        registers[0xFE] = 0x5449;  // Manufacturer ID
-        registers[0xFF] = 0x2260;  // Die ID
-    }
-    
-    // Set register value (for testing)
-    void set_register(uint16_t addr, uint16_t value) {
-        registers[addr] = value;
-    }
-    
-    // Get register value (for verification)
-    uint16_t get_register(uint16_t addr) {
-        return registers[addr];
-    }
-    
-    // Main evaluation function - call every simulation timestep
-    void eval(uint8_t scl_in, uint8_t sda_in, uint8_t &sda_out) {
-        // Default: release SDA (high-Z = 1)
-        sda_output_enable = false;
-        sda_output_value = 1;
-        
-        // Detect START condition: SDA falls while SCL high
-        if (prev_scl && scl_in && prev_sda && !sda_in) {
-            state = ADDRESS;
-            bit_count = 0;
-            rx_byte = 0;
-            printf("[I2C Slave] START condition detected\n");
-        }
-        
-        // Detect STOP condition: SDA rises while SCL high
-        if (prev_scl && scl_in && !prev_sda && sda_in) {
-            state = IDLE;
-            printf("[I2C Slave] STOP condition detected\n");
-        }
-        
-        // SCL rising edge - sample data
-        if (!prev_scl && scl_in) {
-            handle_scl_rising(sda_in);
-        }
-        
-        // SCL falling edge - prepare data
-        if (prev_scl && !scl_in) {
-            handle_scl_falling();
-        }
-        
-        // Output SDA if slave is driving it
-        if (sda_output_enable) {
-            sda_out = sda_output_value;
-        } else {
-            sda_out = 1;  // High-Z (pulled up)
-        }
-        
-        prev_scl = scl_in;
-        prev_sda = sda_in;
-    }
-    
+	I2C_Slave(uint8_t addr) : 
+		slave_addr(addr),
+		state(IDLE),
+		bit_count(0),
+		rx_byte(0),
+		tx_byte(0),
+		read_mode(false),
+		reg_addr_high(0),
+		reg_addr_low(0),
+		current_reg(0),
+		prev_scl(1),
+		prev_sda(1),
+		sda_output_enable(false),
+		sda_output_value(1),
+		sda_out_actual(1),
+		trace_enabled(false),
+		trace_time(0)
+	{
+		// Initialize INA226 default registers
+		registers[0x00] = 0x4127;  // Configuration
+		registers[0x01] = 0xf0ca;  // Shunt Voltage
+		registers[0x02] = 0xdead;  // Bus Voltage
+		registers[0x03] = 0xcad0;  // Power
+		registers[0x04] = 0xbeef;  // Current
+		registers[0x05] = 0x0800;  // Calibration
+		registers[0xFE] = 0x5449;  // Manufacturer ID
+		registers[0xFF] = 0x2260;  // Die ID
+	}
+
+	~I2C_Slave() {
+		if (trace_enabled) {
+			vcd_file.close();
+		}
+	}
+	
+	// Enable VCD tracing
+	void trace_open(const char* filename) {
+		vcd_file.open(filename);
+		if (!vcd_file.is_open()) {
+			printf("ERROR: Could not open VCD file: %s\n", filename);
+			return;
+		}
+		trace_enabled = true;
+		
+		// Write VCD header
+		vcd_file << "$version Generated by I2C Slave Model V2 $end\n";
+		vcd_file << "$timescale 1ns $end\n";
+		vcd_file << "$scope module i2c_slave $end\n";
+		
+		// State with enumeration
+		vcd_file << "$var reg 4 ! state $end\n";
+		
+		vcd_file << "$var wire 8 \" rx_byte $end\n";
+		vcd_file << "$var wire 8 # tx_byte $end\n";
+		vcd_file << "$var wire 4 $ bit_count $end\n";
+		vcd_file << "$var wire 1 % sda_output_value $end\n";
+		vcd_file << "$var wire 1 & sda_output_enable $end\n";
+		vcd_file << "$var wire 1 0 sda_out $end\n";
+		vcd_file << "$var wire 16 ' current_reg $end\n";
+		vcd_file << "$var wire 1 ( read_mode $end\n";
+		vcd_file << "$var wire 8 ) reg_addr_high $end\n";
+		vcd_file << "$var wire 8 * reg_addr_low $end\n";
+		vcd_file << "$var wire 7 + slave_addr $end\n";
+		vcd_file << "$var wire 1 , prev_scl $end\n";
+		vcd_file << "$var wire 1 - prev_sda $end\n";
+		vcd_file << "$var wire 1 . scl_in $end\n";
+		vcd_file << "$var wire 1 / sda_in $end\n";
+		vcd_file << "$upscope $end\n";
+		vcd_file << "$enddefinitions $end\n";
+		
+		// Add enumeration definitions for state
+		vcd_file << "$enumerations\n";
+		vcd_file << " $var reg 4 ! state $end\n";
+		vcd_file << "  b0000 IDLE $end\n";
+		vcd_file << "  b0001 ADDRESS $end\n";
+		vcd_file << "  b0010 ACK_ADDRESS $end\n";
+		vcd_file << "  b0011 REG_ADDR_HIGH $end\n";
+		vcd_file << "  b0100 ACK_REG_HIGH $end\n";
+		vcd_file << "  b0101 REG_ADDR_LOW $end\n";
+		vcd_file << "  b0110 ACK_REG_LOW $end\n";
+		vcd_file << "  b0111 WRITE_DATA_HIGH $end\n";
+		vcd_file << "  b1000 ACK_DATA_HIGH $end\n";
+		vcd_file << "  b1001 WRITE_DATA_LOW $end\n";
+		vcd_file << "  b1010 ACK_DATA_LOW $end\n";
+		vcd_file << "  b1011 READ_DATA_HIGH $end\n";
+		vcd_file << "  b1100 READ_ACK_HIGH $end\n";
+		vcd_file << "  b1101 READ_DATA_LOW $end\n";
+		vcd_file << "  b1110 READ_ACK_LOW $end\n";
+		vcd_file << "$end\n";
+		
+		vcd_file << "$dumpvars\n";
+		dump_vars(1, 1);  // Initial values
+		vcd_file << "$end\n";
+		vcd_file.flush();
+		
+		printf("[I2C Slave] VCD trace opened: %s\n", filename);
+	}
+
+	void trace_close() {
+		if (trace_enabled) {
+			vcd_file.flush();
+			vcd_file.close();
+			trace_enabled = false;
+			printf("[I2C Slave] VCD trace closed\n");
+		}
+	}
+
+	// Set register value (for testing)
+	void set_register(uint16_t addr, uint16_t value) {
+		registers[addr] = value;
+		printf("[I2C Slave] Register[0x%04X] set to 0x%04X\n", addr, value);
+	}
+	
+	// Get register value (for verification)
+	uint16_t get_register(uint16_t addr) {
+		return registers[addr];
+	}
+	
+	// Main evaluation function - call every simulation timestep
+	void eval(uint8_t scl_in, uint8_t sda_in, uint8_t &sda_out, uint64_t sim_time) {
+		// Dump to VCD if tracing (at every timestep)
+		if (trace_enabled && sim_time != trace_time) {
+			trace_time = sim_time;
+			dump_vars(scl_in, sda_in);
+		}
+		
+		// REMOVED: Don't reset sda_output_value/enable here - keep latched
+		// They will be updated explicitly in handle_scl_rising/falling
+		
+		// Detect START condition: SDA falls while SCL high
+		if (prev_scl && scl_in && prev_sda && !sda_in) {
+			state = ADDRESS;
+			bit_count = 0;
+			rx_byte = 0;
+			sda_output_enable = false;  // Release SDA on START
+			sda_output_value = 1;
+			printf("[I2C Slave] START condition detected\n");
+		}
+		
+		// Detect STOP condition: SDA rises while SCL high
+		if (prev_scl && scl_in && !prev_sda && sda_in) {
+			state = IDLE;
+			sda_output_enable = false;  // Release SDA on STOP
+			sda_output_value = 1;
+			printf("[I2C Slave] STOP condition detected\n");
+		}
+		
+		// SCL rising edge - sample data
+		if (!prev_scl && scl_in) {
+			handle_scl_rising(sda_in);
+		}
+		
+		// SCL falling edge - prepare data
+		if (prev_scl && !scl_in) {
+			handle_scl_falling();
+		}
+
+		// SCL rising edge - sample data
+		if (!prev_sda && sda_in) {
+			handle_sda_rising();
+		}
+
+		// SCL falling edge - sample data
+		if (prev_sda && !sda_in) {
+			handle_sda_falling();
+		}
+		
+		// Output SDA if slave is driving it
+		if (sda_output_enable) {
+			sda_out = sda_output_value;
+		} else {
+			sda_out = 1;  // High-Z (pulled up)
+		}
+		
+		// Store actual output for VCD tracing
+		sda_out_actual = sda_out;
+
+		prev_scl = scl_in;
+		prev_sda = sda_in;
+	}
+	
 private:
-    void handle_scl_rising(uint8_t sda_in) {
-        switch (state) {
-            case ADDRESS:
-                rx_byte = (rx_byte << 1) | sda_in;
-                bit_count++;
-                if (bit_count == 8) {
-                    uint8_t addr = rx_byte >> 1;
-                    read_mode = rx_byte & 0x01;
-                    if (addr == slave_addr) {
-                        printf("[I2C Slave] Address match: 0x%02X, %s mode\n", 
-                               addr, read_mode ? "READ" : "WRITE");
-                        state = ACK_ADDRESS;
-                    } else {
-                        state = IDLE;  // Not for us
-                    }
-                    bit_count = 0;
-                }
-                break;
-                
-            case REG_ADDR_HIGH:
-                rx_byte = (rx_byte << 1) | sda_in;
-                bit_count++;
-                if (bit_count == 8) {
-                    reg_addr_high = rx_byte;
-                    printf("[I2C Slave] Register address high byte: 0x%02X\n", reg_addr_high);
-                    state = ACK_REG_HIGH;
-                    bit_count = 0;
-                }
-                break;
-                
-            case REG_ADDR_LOW:
-                rx_byte = (rx_byte << 1) | sda_in;
-                bit_count++;
-                if (bit_count == 8) {
-                    reg_addr_low = rx_byte;
-                    current_reg = (reg_addr_high << 8) | reg_addr_low;
-                    printf("[I2C Slave] Register address: 0x%04X\n", current_reg);
-                    state = ACK_REG_LOW;
-                    bit_count = 0;
-                }
-                break;
-                
-            case WRITE_DATA_HIGH:
-                rx_byte = (rx_byte << 1) | sda_in;
-                bit_count++;
-                if (bit_count == 8) {
-                    uint16_t value = registers[current_reg];
-                    value = (value & 0x00FF) | (rx_byte << 8);
-                    registers[current_reg] = value;
-                    printf("[I2C Slave] Write data high byte: 0x%02X\n", rx_byte);
-                    state = ACK_DATA_HIGH;
-                    bit_count = 0;
-                }
-                break;
-                
-            case WRITE_DATA_LOW:
-                rx_byte = (rx_byte << 1) | sda_in;
-                bit_count++;
-                if (bit_count == 8) {
-                    uint16_t value = registers[current_reg];
-                    value = (value & 0xFF00) | rx_byte;
-                    registers[current_reg] = value;
-                    printf("[I2C Slave] Write complete. Reg[0x%04X] = 0x%04X\n", 
-                           current_reg, value);
-                    state = ACK_DATA_LOW;
-                    bit_count = 0;
-                }
-                break;
-                
-            case READ_ACK_HIGH:
-            case READ_ACK_LOW:
-                // Master sends ACK/NACK
-                if (sda_in) {
-                    printf("[I2C Slave] Master NACK - stopping read\n");
-                    state = IDLE;
-                } else {
-                    if (state == READ_ACK_HIGH) {
-                        state = READ_DATA_LOW;
-                        bit_count = 0;
-                    } else {
-                        // Continue with next register (auto-increment)
-                        current_reg++;
-                        state = READ_DATA_HIGH;
-                        bit_count = 0;
-                    }
-                }
-                break;
-        }
-    }
-    
-    void handle_scl_falling() {
-        switch (state) {
-            case ACK_ADDRESS:
-                sda_output_enable = true;
-                sda_output_value = 0;  // ACK
-                if (read_mode) {
-                    state = READ_DATA_HIGH;
-                    tx_byte = (registers[current_reg] >> 8) & 0xFF;
-                    bit_count = 0;
-                } else {
-                    state = REG_ADDR_HIGH;
-                }
-                break;
-                
-            case ACK_REG_HIGH:
-                sda_output_enable = true;
-                sda_output_value = 0;  // ACK
-                state = REG_ADDR_LOW;
-                break;
-                
-            case ACK_REG_LOW:
-                sda_output_enable = true;
-                sda_output_value = 0;  // ACK
-                state = WRITE_DATA_HIGH;
-                break;
-                
-            case ACK_DATA_HIGH:
-                sda_output_enable = true;
-                sda_output_value = 0;  // ACK
-                state = WRITE_DATA_LOW;
-                break;
-                
-            case ACK_DATA_LOW:
-                sda_output_enable = true;
-                sda_output_value = 0;  // ACK
-                state = IDLE;  // Or could continue for multi-byte write
-                break;
-                
-            case READ_DATA_HIGH:
-            case READ_DATA_LOW:
-                // Send next bit
-                if (bit_count < 8) {
-                    if (state == READ_DATA_HIGH) {
-                        tx_byte = (registers[current_reg] >> 8) & 0xFF;
-                    } else {
-                        tx_byte = registers[current_reg] & 0xFF;
-                    }
-                    sda_output_enable = true;
-                    sda_output_value = (tx_byte >> (7 - bit_count)) & 0x01;
-                    bit_count++;
-                    
-                    if (bit_count == 8) {
-                        state = (state == READ_DATA_HIGH) ? READ_ACK_HIGH : READ_ACK_LOW;
-                    }
-                }
-                break;
-        }
-    }
+	void handle_scl_rising(uint8_t sda_in) {
+		switch (state) {
+			case ADDRESS:
+				rx_byte = (rx_byte << 1) | sda_in;
+				bit_count++;
+				// Release SDA while receiving address bits
+				sda_output_enable = false;
+				sda_output_value = 1;
+				if (bit_count == 8) {
+					uint8_t addr = rx_byte >> 1;
+					read_mode = rx_byte & 0x01;
+					if (addr == slave_addr) {
+						printf("[I2C Slave] Address match: 0x%02X, %s mode\n", 
+							   addr, read_mode ? "READ" : "WRITE");
+						state = RECEIVE_READ_MODE;
+					} else {
+						printf("[I2C Slave] Address mismatch: 0x%02X (expected 0x%02X)\n", 
+							   addr, slave_addr);
+						state = IDLE;  // Not for us
+					}
+					bit_count = 0;
+				}
+				break;
+
+			case REG_ADDR_HIGH:
+				rx_byte = (rx_byte << 1) | sda_in;
+				bit_count++;
+				// Release SDA while receiving data
+				sda_output_enable = false;
+				sda_output_value = 1;
+				if (bit_count == 8) {
+					reg_addr_high = rx_byte;
+					printf("[I2C Slave] Register address high byte: 0x%02X\n", reg_addr_high);
+					state = ACK_REG_HIGH;
+					bit_count = 0;
+				}
+				break;
+				
+			case REG_ADDR_LOW:
+				rx_byte = (rx_byte << 1) | sda_in;
+				bit_count++;
+				// Release SDA while receiving data
+				sda_output_enable = false;
+				sda_output_value = 1;
+				if (bit_count == 8) {
+					reg_addr_low = rx_byte;
+					current_reg = (reg_addr_high << 8) | reg_addr_low;
+					printf("[I2C Slave] Register address: 0x%04X (contains: 0x%04X)\n", 
+						   current_reg, registers[current_reg]);
+					state = ACK_REG_LOW;
+					bit_count = 0;
+				}
+				break;
+				
+			case WRITE_DATA_HIGH:
+				rx_byte = (rx_byte << 1) | sda_in;
+				bit_count++;
+				// Release SDA while receiving data
+				sda_output_enable = false;
+				sda_output_value = 1;
+				if (bit_count == 8) {
+					uint16_t value = registers[current_reg];
+					value = (value & 0x00FF) | (rx_byte << 8);
+					registers[current_reg] = value;
+					printf("[I2C Slave] Write data high byte: 0x%02X\n", rx_byte);
+					state = ACK_DATA_HIGH;
+					bit_count = 0;
+				}
+				break;
+				
+			case WRITE_DATA_LOW:
+				rx_byte = (rx_byte << 1) | sda_in;
+				bit_count++;
+				// Release SDA while receiving data
+				sda_output_enable = false;
+				sda_output_value = 1;
+				if (bit_count == 8) {
+					uint16_t value = registers[current_reg];
+					value = (value & 0xFF00) | rx_byte;
+					registers[current_reg] = value;
+					printf("[I2C Slave] Write complete. Reg[0x%04X] = 0x%04X\n", 
+						   current_reg, value);
+					state = ACK_DATA_LOW;
+					bit_count = 0;
+				}
+				break;
+				
+			case READ_ACK_HIGH:
+			case READ_ACK_LOW:
+				// Master sends ACK/NACK - slave should release SDA
+				sda_output_enable = false;
+				sda_output_value = 1;
+				if (sda_in) {
+					printf("[I2C Slave] Master NACK - stopping read\n");
+					state = IDLE;
+				} else {
+					printf("[I2C Slave] Master ACK - continuing read\n");
+					if (state == READ_ACK_HIGH) {
+						state = READ_DATA_LOW;
+						bit_count = 0;
+					} else {
+						// Continue with next register (auto-increment)
+						current_reg++;
+						state = READ_DATA_HIGH;
+						bit_count = 0;
+					}
+				}
+				break;
+				
+			default:
+				break;
+		}
+	}
+	
+	void handle_scl_falling() {
+		switch (state) {
+			case RECEIVE_READ_MODE:
+				state = ACK_ADDRESS;
+				break;
+				
+			case ACK_REG_HIGH:
+				sda_output_enable = true;
+				sda_output_value = 0;  // ACK
+				printf("[I2C Slave] Sending ACK for reg addr high\n");
+				state = REG_ADDR_LOW;
+				break;
+				
+			case ACK_REG_LOW:
+				sda_output_enable = true;
+				sda_output_value = 0;  // ACK
+				printf("[I2C Slave] Sending ACK for reg addr low\n");
+				state = WRITE_DATA_HIGH;
+				break;
+				
+			case ACK_DATA_HIGH:
+				sda_output_enable = true;
+				sda_output_value = 0;  // ACK
+				printf("[I2C Slave] Sending ACK for data high\n");
+				state = WRITE_DATA_LOW;
+				break;
+				
+			case ACK_DATA_LOW:
+				sda_output_enable = true;
+				sda_output_value = 0;  // ACK
+				printf("[I2C Slave] Sending ACK for data low\n");
+				state = IDLE;
+				break;
+				
+			case READ_DATA_HIGH:
+			case READ_DATA_LOW:
+				// Send next bit
+				if (bit_count < 8) {
+					if (state == READ_DATA_HIGH) {
+						tx_byte = (registers[current_reg] >> 8) & 0xFF;
+					} else {
+						tx_byte = registers[current_reg] & 0xFF;
+					}
+					sda_output_enable = true;
+					sda_output_value = (tx_byte >> (7 - bit_count)) & 0x01;
+					bit_count++;
+					
+					if (bit_count == 8) {
+						printf("[I2C Slave] Sent byte: 0x%02X\n", tx_byte);
+						state = (state == READ_DATA_HIGH) ? READ_ACK_HIGH : READ_ACK_LOW;
+					}
+				}
+				break;
+				
+			default:
+				break;
+		}
+	}
+
+	void handle_sda_rising() {
+		switch (state) {
+			case ACK_ADDRESS:
+				sda_output_enable = true;
+				sda_output_value = 0;  // ACK
+				printf("[I2C Slave] Sending ACK for address\n");
+				/*if (read_mode) {
+					state = READ_DATA_HIGH;
+					tx_byte = (registers[current_reg] >> 8) & 0xFF;
+					bit_count = 0;
+					printf("[I2C Slave] Starting READ from reg 0x%04X = 0x%04X\n", 
+						   current_reg, registers[current_reg]);
+				} else {
+					rx_byte = 0;
+					state = REG_ADDR_HIGH;
+				}*/
+				break;
+
+			default:
+				break;
+		}
+	}
+
+	void handle_sda_falling() {
+		switch (state) {
+			case ACK_ADDRESS:
+				sda_output_enable = false;
+				sda_output_value = 1;
+				
+				printf("[I2C Slave] Sending Relasing ACK for address\n");
+				if (read_mode) {
+					state = READ_DATA_HIGH;
+					tx_byte = (registers[current_reg] >> 8) & 0xFF;
+					bit_count = 0;
+					printf("[I2C Slave] Starting READ from reg 0x%04X = 0x%04X\n", 
+						   current_reg, registers[current_reg]);
+				} else {
+					rx_byte = 0;
+					state = REG_ADDR_HIGH;
+				}
+				break;
+
+			default:
+				break;
+		}
+	}
+
+	
+
+	void dump_vars(uint8_t scl_in, uint8_t sda_in) {
+		char buf[64];
+		vcd_file << "#" << trace_time << "\n";
+		
+		// State (4 bits) - !
+		sprintf(buf, "b%d%d%d%d !\n", 
+				(state>>3)&1, (state>>2)&1, (state>>1)&1, state&1);
+		vcd_file << buf;
+		
+		// rx_byte (8 bits) - "
+		vcd_file << "b";
+		for(int i=7; i>=0; i--) vcd_file << ((rx_byte>>i)&1);
+		vcd_file << " \"\n";
+		
+		// tx_byte (8 bits) - #
+		vcd_file << "b";
+		for(int i=7; i>=0; i--) vcd_file << ((tx_byte>>i)&1);
+		vcd_file << " #\n";
+		
+		// bit_count (4 bits) - $
+		sprintf(buf, "b%d%d%d%d $\n",
+				(bit_count>>3)&1, (bit_count>>2)&1, (bit_count>>1)&1, bit_count&1);
+		vcd_file << buf;
+		
+		// sda_output_value (1 bit) - %
+		vcd_file << (sda_output_value ? "1" : "0") << "%\n";
+		
+		// sda_output_enable (1 bit) - &
+		vcd_file << (sda_output_enable ? "1" : "0") << "&\n";
+		
+		// sda_out (1 bit) - 0
+		vcd_file << (sda_out_actual ? "1" : "0") << "0\n";
+		
+		// current_reg (16 bits) - '
+		vcd_file << "b";
+		for(int i=15; i>=0; i--) vcd_file << ((current_reg>>i)&1);
+		vcd_file << " '\n";
+		
+		// read_mode (1 bit) - (
+		vcd_file << (read_mode ? "1" : "0") << "(\n";
+		
+		// reg_addr_high (8 bits) - )
+		vcd_file << "b";
+		for(int i=7; i>=0; i--) vcd_file << ((reg_addr_high>>i)&1);
+		vcd_file << " )\n";
+		
+		// reg_addr_low (8 bits) - *
+		vcd_file << "b";
+		for(int i=7; i>=0; i--) vcd_file << ((reg_addr_low>>i)&1);
+		vcd_file << " *\n";
+		
+		// slave_addr (7 bits) - +
+		vcd_file << "b";
+		for(int i=6; i>=0; i--) vcd_file << ((slave_addr>>i)&1);
+		vcd_file << " +\n";
+		
+		// prev_scl (1 bit) - ,
+		vcd_file << (prev_scl ? "1" : "0") << ",\n";
+		
+		// prev_sda (1 bit) - -
+		vcd_file << (prev_sda ? "1" : "0") << "-\n";
+		
+		// scl_in (1 bit) - .
+		vcd_file << (scl_in ? "1" : "0") << ".\n";
+		
+		// sda_in (1 bit) - /
+		vcd_file << (sda_in ? "1" : "0") << "/\n";
+		
+		// Flush to ensure data is written
+		vcd_file.flush();
+	}
 };
 
-#endif // I2C_SLAVE_MODEL_H
+#endif // I2C_SLAVE_MODEL_V2_H

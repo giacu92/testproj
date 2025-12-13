@@ -1,0 +1,102 @@
+[*]
+[*] GTKWave Analyzer v3.3.125 (w)1999-2025 BSI
+[*] Sat Dec 13 12:01:21 2025
+[*]
+[dumpfile] "/home/giacomo/gowin_proj/testproj/testbench/dump.fst"
+[dumpfile_mtime] "Sat Dec 13 12:00:38 2025"
+[dumpfile_size] 7392
+[savefile] "/home/giacomo/gowin_proj/testproj/testbench/waves.gtkw"
+[timestart] 25067
+[size] 1920 1124
+[pos] -1 -1
+*-10.951486 25975 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1
+[treeopen] TOP.
+[treeopen] TOP.top.u_i2c_cntrl_fsm.
+[treeopen] TOP.top.u_i2c_master.
+[sst_width] 273
+[signals_width] 313
+[sst_expanded] 1
+[sst_vpaned_height] 343
+@28
+TOP.top.sys_clk_i
+TOP.top.sys_rstn_i
+@200
+-
+@29
+TOP.top.i_sda_i
+@28
+TOP.top.i_scl_i
+TOP.top.i_sda_o
+TOP.top.i_scl_o
+@200
+-
+-INA226-CONTROLLER
+@28
+TOP.top.u_ina226_cntrl.start_fsm_o
+TOP.top.u_ina226_cntrl.rw_fsm_o
+@200
+-
+@100000028
+TOP.top.u_ina226_cntrl.state_q[2:0]
+@28
+TOP.top.u_ina226_cntrl.fsm_busy_i
+@22
+TOP.top.u_ina226_cntrl.reg_addr_o[7:0]
+TOP.top.u_ina226_cntrl.reg_wr_data_o[15:0]
+TOP.top.u_ina226_cntrl.reg_rd_data_i[15:0]
+@200
+-
+@28
+TOP.top.u_ina226_cntrl.i_sample_curr
+TOP.top.u_ina226_cntrl.i_sample_volt
+@22
+TOP.top.u_ina226_cntrl.curr_data_o[15:0]
+TOP.top.u_ina226_cntrl.volt_data_o[15:0]
+@200
+-
+-I2C CONTROLLER FSM
+@28
+TOP.top.u_i2c_cntrl_fsm.start_i
+TOP.top.u_i2c_cntrl_fsm.rw_i
+@22
+TOP.top.u_i2c_cntrl_fsm.data_i[15:0]
+TOP.top.u_i2c_cntrl_fsm.data_o[15:0]
+@28
+TOP.top.u_i2c_cntrl_fsm.busy_o
+TOP.top.u_i2c_cntrl_fsm.done_o
+@200
+-
+@100000028
+TOP.top.u_i2c_cntrl_fsm.state_q[3:0]
+@28
+TOP.top.u_i2c_cntrl_fsm.s_axis_cmd.tready
+TOP.top.u_i2c_cntrl_fsm.s_axis_cmd.tvalid
+@22
+TOP.top.u_i2c_cntrl_fsm.s_axis_cmd.tdata[11:0]
+@200
+-
+@28
+TOP.top.u_i2c_cntrl_fsm.s_axis_data.tready
+TOP.top.u_i2c_cntrl_fsm.s_axis_data.tvalid
+@22
+TOP.top.u_i2c_cntrl_fsm.s_axis_data.tdata[7:0]
+@200
+-
+-TAXI I2C MASTER
+@28
+TOP.top.u_i2c_master.busy
+TOP.top.u_i2c_master.bus_active
+TOP.top.u_i2c_master.bus_control
+TOP.top.u_i2c_master.missed_ack
+@22
+TOP.top.u_i2c_master.prescale[15:0]
+@28
+TOP.top.u_i2c_master.rst
+@22
+TOP.top.u_i2c_master.state_reg[3:0]
+@28
+TOP.top.u_i2c_master.stop_bit
+TOP.top.u_i2c_master.phy_write_bit
+TOP.top.u_i2c_master.s_axis_cmd_write
+[pattern_trace] 1
+[pattern_trace] 0

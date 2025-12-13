@@ -20,12 +20,13 @@ int main(int argc, char** argv) {
 	// Initialize inputs
 	dut->sys_clk_i = 0;
 	dut->sys_rstn_i = 0;
+	dut->run_i = 0;
 	
 	// Simulation parameters
 	vluint64_t sim_time = 0;
 	const vluint64_t clk_period = 10;  // 10ns = 100MHz
 	const vluint64_t half_period = clk_period / 2;
-	const vluint64_t sim_time_max = 1000000;  // 100us simulation
+	const vluint64_t sim_time_max = 100000;  // 100us simulation
 	
 	printf("========================================\n");
 	printf("INA226 I2C Controller Simulation\n");
@@ -51,6 +52,9 @@ int main(int argc, char** argv) {
 
 		// Create I2C slave model (INA226 at address 0x40)
 	I2C_Slave ina226_slave(0x40);
+
+	// Enable VCD tracing for slave model
+    ina226_slave.trace_open("slave_trace.vcd");
 	
 	// Set some test values in slave registers
 	ina226_slave.set_register(0x02, 0x1234);  // Bus voltage
@@ -58,16 +62,24 @@ int main(int argc, char** argv) {
 	
 	vluint64_t last_report = sim_time;
 
+	uint8_t slave_sda_out = 1;
 	
 while (sim_time < sim_time_max && !Verilated::gotFinish()) {
 	// Toggle clock
 	if (sim_time % half_period == 0) {
 		dut->sys_clk_i = !dut->sys_clk_i;
 	}
+
+	if (sim_time > 150 && sim_time < 50000) {
+		// Start I2C transaction after reset
+		dut->run_i = 1;
+	} else {
+		dut->run_i = 0;
+	}
 	
 	// I2C pins default to high (pull-up)
 	dut->scl_in = 1;
-	dut->sda_in = 1;
+	//dut->sda_in = 1;
 	
 	// Evaluate DUT first to get master's output
 	dut->eval();
@@ -82,12 +94,17 @@ while (sim_time < sim_time_max && !Verilated::gotFinish()) {
 	uint8_t sda = master_sda ? 1 : 0;  // Master can pull low
 	
 	// Run I2C slave model
-	uint8_t slave_sda_out = 1;
-	ina226_slave.eval(scl, sda, slave_sda_out);
+	//ina226_slave.eval(scl, sda, slave_sda_out);
+	if (sim_time % 10 == 0) {  // Solo ogni 10ns
+		ina226_slave.eval(scl, sda, slave_sda_out, sim_time);
+	}
 	
 	// Apply slave's SDA (wired-AND)
 	if (slave_sda_out == 0) {
 		sda = 0;  // Slave pulls SDA low
+	}
+	else {
+		sda = 1;  
 	}
 	
 	// Feed back the final bus state to DUT inputs
